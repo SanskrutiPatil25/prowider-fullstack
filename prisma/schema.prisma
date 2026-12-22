@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+enum LeadStatus {
+  PENDING
+  ALLOCATED
+}
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+model Service {
+  id           Int               @id
+  name         String            @unique
+  lastRotation Int               @default(0)
+  providers    ProviderService[]
+  leads        CustomerLead[]
+}
+model Provider {
+  id            Int                    @id
+  name          String                 @unique
+  active        Boolean                @default(true)
+  services      ProviderService[]
+  assignments   LeadAssignment[]
+  quotas        ProviderMonthlyQuota[]
+  subscription  Subscription?
+  payments      Payment[]
+  notifications Notification[]
+}
+model ProviderService {
+  providerId Int
+  serviceId  Int
+  provider   Provider @relation(fields: [providerId], references: [id])
+  service    Service  @relation(fields: [serviceId], references: [id])
+  @@id([providerId, serviceId])
+}
+model CustomerLead {
+  id          String           @id @default(cuid())
+  name        String
+  mobile      String
+  city        String
+  description String
+  serviceId   Int
+  status      LeadStatus       @default(PENDING)
+  createdAt   DateTime         @default(now())
+  service     Service          @relation(fields: [serviceId], references: [id])
+  assignments LeadAssignment[]
+  attempts    AllocationLog[]
+  @@unique([mobile, serviceId])
+  @@index([status, createdAt])
+}
+model LeadAssignment {
+  id         String       @id @default(cuid())
+  leadId     String
+  providerId Int
+  createdAt  DateTime     @default(now())
+  lead       CustomerLead @relation(fields: [leadId], references: [id])
+  provider   Provider     @relation(fields: [providerId], references: [id])
+  @@unique([leadId, providerId])
+  @@index([providerId, createdAt])
+}
+model ProviderMonthlyQuota {
+  providerId Int
+  period     String
+  used       Int      @default(0)
+  limit      Int      @default(10)
+  provider   Provider @relation(fields: [providerId], references: [id])
+  @@id([providerId, period])
+}
+model Subscription {
+  providerId  Int      @id
+  activatedAt DateTime
+  provider    Provider @relation(fields: [providerId], references: [id])
+}
+model Payment {
+  id         String         @id @default(cuid())
+  providerId Int
+  status     PaymentStatus  @default(PENDING)
+  createdAt  DateTime       @default(now())
+  provider   Provider       @relation(fields: [providerId], references: [id])
+  events     PaymentEvent[]
+}
+model PaymentEvent {
+  eventId   String   @id
+  paymentId String
+  status    String
+  createdAt DateTime @default(now())
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+}
+model Notification {
+  id         String             @id @default(cuid())
+  leadId     String
+  providerId Int
+  status     NotificationStatus @default(PENDING)
+  error      String?
+  provider   Provider           @relation(fields: [providerId], references: [id])
+  @@unique([leadId, providerId])
+}
+model AllocationLog {
+  id        String       @id @default(cuid())
+  leadId    String
+  success   Boolean
+  reason    String?
+  createdAt DateTime     @default(now())
+  lead      CustomerLead @relation(fields: [leadId], references: [id])
+}
